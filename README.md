@@ -1,23 +1,4 @@
-# capstone_app
-
-A new Flutter project.
-
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
-
----
-
-# Proyek Capstone Siaga Gizi
+# Siaga Gizi
 
 Aplikasi Flutter untuk "Siaga Gizi: Sistem Deteksi Dini Stunting untuk Balita di Daerah 3T".
 
@@ -70,19 +51,17 @@ flutter run
 
 ---
 
-## 📦 State Management (Provider)
+## Arsitektur aplikasi
 
-Aplikasi ini menggunakan `provider` untuk state management, memisahkan UI dari logika bisnis.
+Aplikasi menggunakan `provider` untuk mengelola state dan memisahkan UI dari
+service serta model data.
 
-- **Providers:** Terletak di `lib/providers/`. Setiap file mengelola state untuk domain tertentu (misalnya, `AuthProvider` untuk autentikasi, `ChildProvider` untuk data anak).
-- **Models:** Terletak di `lib/models/`. Ini adalah kelas data murni (misalnya, `UserModel`, `ChildModel`).
-- **Services:** Terletak di `lib/services/`. Kelas-kelas ini menangani komunikasi dengan layanan eksternal seperti Firebase.
-- **UI (Screens):** Terletak di `lib/screens/`. Widget ini "mendengarkan" perubahan dari Provider dan memperbarui UI sesuai kebutuhan.
+- `lib/screens/`: halaman dan widget UI.
+- `lib/providers/`: state serta logika alur fitur.
+- `lib/services/`: integrasi Firebase Authentication, Firestore, dan TFLite.
+- `lib/models/`: model data seperti `AnalysisHistory`.
+- `lib/utils/`: konstanta, prompt AI, format, validasi, serta state UI.
 
-### Alur Kerja Provider (Contoh: Login)
-1.  **UI (`login_screen.dart`):** Memanggil metode `login()` dari `AuthProvider`.
-    ```dart
-    Provider.of<AuthProvider>(context, listen: false).login(email, password);
-    ```
-2.  **Provider (`auth_provider.dart`):** Metode `login()` memanggil `AuthService` untuk berinteraksi dengan Firebase. Setelah berhasil, ia memperbarui state internal dan memanggil `notifyListeners()`.
-3.  **UI (`app.dart`):** `Consumer` atau `Provider.of` yang mendengarkan `AuthProvider` akan otomatis membangun ulang UI, misalnya, mengarahkan pengguna dari `LoginScreen` ke `HomeScreen`.
+Dokumentasi alur setiap fitur, machine learning, rekomendasi Gemini, batasan,
+dan alur demo tersedia di
+[Dokumentasi Fitur Siaga Gizi](docs/DOKUMENTASI_FITUR.md).

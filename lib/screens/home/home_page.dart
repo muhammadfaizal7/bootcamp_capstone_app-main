@@ -255,6 +255,15 @@ class _HomePageState extends State<HomePage> {
                 Navigator.pop(context);
                 if (isDeleteSuccess) {
                   provider.fetchAnalysisHistoryList();
+                  showSnackBar(
+                    context,
+                    provider.lastDeleteWasSynced == true
+                        ? 'Data dihapus'
+                        : 'Data dihapus dari perangkat',
+                    provider.lastDeleteWasSynced == true
+                        ? 'Riwayat berhasil dihapus.'
+                        : 'Penghapusan akan disinkronkan saat internet tersedia.',
+                  );
                 } else {
                   showSnackBar(
                     context,

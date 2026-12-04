@@ -29,11 +29,17 @@ class AnalysisHistory {
     this.recommendation,
     required this.nutritionalStatus,
     this.isNewData = false,
+    this.isSynced = true,
   });
 
   final bool isNewData;
+  final bool isSynced;
 
-  factory AnalysisHistory.fromJson(Map<String, dynamic> json, String docId) {
+  factory AnalysisHistory.fromJson(
+    Map<String, dynamic> json,
+    String docId, {
+    bool isSynced = true,
+  }) {
     return AnalysisHistory(
       id: docId,
       name: json['name'] as String,
@@ -49,6 +55,7 @@ class AnalysisHistory {
       nutritionalStatus: (json['nutritionalStatus'] as String)
           .toNutritionalStatus(),
       isNewData: false,
+      isSynced: isSynced,
     );
   }
 

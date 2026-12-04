@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:capstone_app/models/analysis_history.dart';
 import 'package:capstone_app/services/auth_service.dart';
 import 'package:capstone_app/services/firestore_service.dart';
-import 'package:capstone_app/utils/connection_utils.dart';
 import 'package:capstone_app/utils/gen_ai_prompt.dart';
+import 'package:capstone_app/utils/gemini_retry.dart';
 import 'package:capstone_app/utils/ui_state.dart';
 import 'package:flutter/material.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
+import 'package:http/http.dart' as http;
 
 import '../env/env.dart';
 
@@ -20,6 +23,10 @@ class AnalysisResultProvider extends ChangeNotifier {
   String? _recommendation;
 
   String? get recommendation => _recommendation;
+
+  String? _recommendationErrorMessage;
+
+  String? get recommendationErrorMessage => _recommendationErrorMessage;
 
   AnalysisResultProvider(
     this._analysisHistory,
@@ -37,75 +44,120 @@ class AnalysisResultProvider extends ChangeNotifier {
 
   bool get isDataUpdated => _isDataUpdated;
 
+  bool? _lastSaveWasSynced;
+
+  bool? get lastSaveWasSynced => _lastSaveWasSynced;
+
   Future<bool> getRecommendation() async {
+    _recommendationErrorMessage = null;
     notifyListeners();
-
-    GenerativeModel model = GenerativeModel(
-      model: 'gemini-2.0-flash',
-      apiKey: Env.geminiApiKey,
-      systemInstruction: Content.system(GenAiPrompt.getSystemInstruction()),
-    );
-
-    final prompt = _analysisHistory.is3t
-        ? GenAiPrompt.get3TRecommendationPrompt(_analysisHistory)
-        : GenAiPrompt.getRecommendationPrompt(_analysisHistory);
+    final httpClient = http.Client();
 
     try {
+      final apiKey = Env.geminiApiKey.trim();
+      if (apiKey.isEmpty || apiKey == 'your_gemini_api_key') {
+        throw StateError(
+          'API key Gemini belum diatur. Isi GEMINI_API_KEY di file .env '
+          'dan jalankan ulang build_runner.',
+        );
+      }
+
+      final model = GenerativeModel(
+        model: 'gemini-3.8-flash',
+        apiKey: apiKey,
+        httpClient: httpClient,
+        systemInstruction: Content.system(GenAiPrompt.getSystemInstruction()),
+      );
+
+      final prompt = _analysisHistory.is3t
+          ? GenAiPrompt.get3TRecommendationPrompt(_analysisHistory)
+          : GenAiPrompt.getRecommendationPrompt(_analysisHistory);
       final content = [Content.text(prompt)];
-      final response = await model.generateContent(content);
+      final response = await retryGeminiRequest(
+        () => model.generateContent(content),
+        onTimeout: httpClient.close,
+      );
+      final recommendation = response.text?.trim();
 
-      _recommendation = response.text.toString();
+      if (recommendation == null || recommendation.isEmpty) {
+        throw StateError('Gemini tidak mengembalikan teks rekomendasi.');
+      }
+
+      _recommendation = recommendation;
       _isDataUpdated = true;
-      notifyListeners();
-
       return true;
+    } on InvalidApiKey catch (error) {
+      _recommendationErrorMessage =
+          'API key Gemini ditolak. Pastikan key masih aktif dan memiliki '
+          'akses ke Gemini API.';
+      debugPrint('Gemini recommendation failed: ${error.message}');
+    } on UnsupportedUserLocation catch (error) {
+      _recommendationErrorMessage =
+          'Layanan Gemini tidak tersedia di lokasi jaringan ini.';
+      debugPrint('Gemini recommendation failed: ${error.message}');
+    } on ServerException catch (error) {
+      _recommendationErrorMessage = isTemporaryGeminiServerError(error)
+          ? 'Layanan Gemini sedang sibuk atau tidak tersedia sementara. '
+                'Coba kembali beberapa saat lagi.'
+          : 'Layanan Gemini gagal memproses permintaan: ${error.message}';
+      debugPrint('Gemini recommendation failed: ${error.message}');
+    } on TimeoutException {
+      _recommendationErrorMessage =
+          'Gemini belum merespons setelah 30 detik. Periksa koneksi internet '
+          'dan coba lagi.';
+    } on GenerativeAIException catch (error) {
+      _recommendationErrorMessage = isTemporaryGeminiServerError(error)
+          ? 'Layanan Gemini sedang sibuk atau tidak tersedia sementara. '
+                'Coba kembali beberapa saat lagi.'
+          : 'Layanan Gemini gagal memproses permintaan: ${error.message}';
+      debugPrint('Gemini recommendation failed: ${error.message}');
     } catch (e) {
-      return false;
+      _recommendationErrorMessage =
+          'Tidak dapat menghubungi Gemini. Periksa koneksi internet dan '
+          'konfigurasi API key. Detail: $e';
+      debugPrint('Gemini recommendation failed: $e');
+    } finally {
+      httpClient.close();
+      notifyListeners();
     }
+
+    return false;
   }
 
   Future<void> saveAnalysis() async {
     _uiState = UiLoadingState();
     notifyListeners();
 
-    final isConnected = await checkInternetConnection();
-
-    if (isConnected) {
-      try {
-        analysisHistory.recommendation = _recommendation;
-        final result = isDataUpdated && !analysisHistory.isNewData
-            ? await _firestoreService.updateAnalysisHistory(
-                _authService.currentUser!.uid,
-                analysisHistory,
-              )
-            : await _firestoreService.saveAnalysisHistory(
-                _authService.currentUser!.uid,
-                analysisHistory,
-              );
-        if (result) {
-          _uiState = UiSuccessState(true);
-        } else {
-          _uiState = UiErrorState(
-            'Terjadi Kesalahan',
-            'Gagal menyimpan hasil analisis',
-          );
-        }
-      } catch (e) {
-        _uiState = UiErrorState('Terjadi Kesalahan', e.toString());
-      } finally {
-        notifyListeners();
+    try {
+      final userId = _authService.currentUser?.uid;
+      if (userId == null) {
+        throw StateError(
+          'Sesi pengguna tidak tersedia. Silakan masuk kembali.',
+        );
       }
-    } else {
-      _uiState = UiErrorState(
-        'Tidak ada koneksi internet',
-        'Silahkan coba lagi dan pastikan perangkat terhubung dengan internet',
-      );
+
+      analysisHistory.recommendation = _recommendation;
+      final result = isDataUpdated && !analysisHistory.isNewData
+          ? await _firestoreService.updateAnalysisHistory(
+              userId,
+              analysisHistory,
+            )
+          : await _firestoreService.saveAnalysisHistory(
+              userId,
+              analysisHistory,
+            );
+      _lastSaveWasSynced = result.isSynced;
+      _uiState = UiSuccessState(true);
+    } catch (e) {
+      _uiState = UiErrorState('Terjadi Kesalahan', e.toString());
+    } finally {
       notifyListeners();
     }
   }
 
   void resetState() {
     _uiState = UiNoneState();
+    _lastSaveWasSynced = null;
     notifyListeners();
   }
 }

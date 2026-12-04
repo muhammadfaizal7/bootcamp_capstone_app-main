@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:capstone_app/services/auth_service.dart';
 import 'package:capstone_app/services/firestore_service.dart';
 import 'package:capstone_app/utils/ui_state.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../models/analysis_history.dart';
-import '../utils/connection_utils.dart';
 
 class HomeProvider extends ChangeNotifier {
   final FirestoreService _firestoreService;
@@ -24,7 +24,11 @@ class HomeProvider extends ChangeNotifier {
   UiState<List<AnalysisHistory>> get uiState => _uiState;
 
   Timer? _debounce;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   final Duration _debounceDuration = const Duration(milliseconds: 500);
+  bool? _lastDeleteWasSynced;
+
+  bool? get lastDeleteWasSynced => _lastDeleteWasSynced;
 
   final _analysisHistoryList = <AnalysisHistory>[];
   final _filteredAnalysisHistoryList = <AnalysisHistory>[];
@@ -34,6 +38,32 @@ class HomeProvider extends ChangeNotifier {
 
   void initUserData() {
     _user = _authService.currentUser;
+    _connectivitySubscription ??= Connectivity().onConnectivityChanged.listen((
+      results,
+    ) {
+      final hasConnection = results.any(
+        (result) =>
+            result == ConnectivityResult.mobile ||
+            result == ConnectivityResult.wifi ||
+            result == ConnectivityResult.ethernet ||
+            result == ConnectivityResult.vpn,
+      );
+      final userId = _authService.currentUser?.uid;
+      if (hasConnection && userId != null) {
+        unawaited(_syncAndRefresh(userId));
+      }
+    });
+  }
+
+  Future<void> _syncAndRefresh(String userId) async {
+    try {
+      await _firestoreService.syncPendingAnalysisHistory(userId);
+      if (_authService.currentUser?.uid == userId) {
+        await fetchAnalysisHistoryList();
+      }
+    } catch (error) {
+      debugPrint('Automatic analysis sync failed: $error');
+    }
   }
 
   Future<void> fetchAnalysisHistoryList() async {
@@ -44,6 +74,8 @@ class HomeProvider extends ChangeNotifier {
       final analysisHistory = await _firestoreService.getAnalysisHistoryList(
         _authService.currentUser!.uid,
       );
+      _analysisHistoryList.clear();
+      _filteredAnalysisHistoryList.clear();
       if (analysisHistory.isEmpty) {
         _uiState = UiEmptyState(
           'Belum Ada Riwayat Analisis',
@@ -97,20 +129,26 @@ class HomeProvider extends ChangeNotifier {
   }
 
   Future<bool> deleteAnalysisHistory(String analysisHistoryId) async {
-    final isConnected = await checkInternetConnection();
+    final userId = _authService.currentUser?.uid;
+    if (userId == null) return false;
 
-    if (isConnected) {
-      try {
-        final result = await _firestoreService.deleteAnalysisHistory(
-          _authService.currentUser!.uid,
-          analysisHistoryId,
-        );
-        return result;
-      } catch (e) {
-        return false;
-      }
-    } else {
+    try {
+      final result = await _firestoreService.deleteAnalysisHistory(
+        userId,
+        analysisHistoryId,
+      );
+      _lastDeleteWasSynced = result.isSynced;
+      return true;
+    } catch (error) {
+      debugPrint('Unable to queue analysis deletion: $error');
       return false;
     }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _connectivitySubscription?.cancel();
+    super.dispose();
   }
 }

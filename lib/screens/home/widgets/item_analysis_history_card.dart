@@ -27,9 +27,7 @@ class ItemAnalysisHistoryCard extends StatelessWidget {
         padding: EdgeInsets.zero,
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildAnalysisHistorySection(),
-          ],
+          children: [_buildAnalysisHistorySection()],
         ),
       ),
     );
@@ -75,6 +73,26 @@ class ItemAnalysisHistoryCard extends StatelessWidget {
                       '${history.gender} | ${history.ageInMonth} bulan',
                       style: AppTextStyles.bodySmallLowEmText,
                     ),
+                    if (!history.isSynced) ...[
+                      const SizedBox(height: 4),
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.cloud_off_outlined,
+                            size: 14,
+                            color: Colors.orange,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'Tersimpan di perangkat, menunggu internet',
+                            style: TextStyle(
+                              color: Colors.orange,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -86,7 +104,10 @@ class ItemAnalysisHistoryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Tanggal Analisis', style: AppTextStyles.bodySmallText),
+              const Text(
+                'Tanggal Analisis',
+                style: AppTextStyles.bodySmallText,
+              ),
               Text(
                 formatDateToString(history.date),
                 style: AppTextStyles.bodySmallText,

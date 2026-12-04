@@ -357,13 +357,14 @@ class _AnalysisResultPageState extends State<AnalysisResultPage> {
                   MaterialPageRoute(
                     builder: (context) => PersonalizedRecommendationPage(
                       recommendationContent: provider.recommendation ?? '',
+                      analysisHistory: provider.analysisHistory,
                     ),
                   ),
                 );
               } else {
-                _showErrorMessage(
-                  'Gagal mengambil rekomendasi',
-                  'Silahkan coba lagi dan pastikan perangkat terhubung dengan internet',
+                _showRecommendationError(
+                  provider.recommendationErrorMessage ??
+                      'Terjadi kesalahan yang tidak diketahui. Silakan coba lagi.',
                 );
               }
             }
@@ -391,6 +392,7 @@ class _AnalysisResultPageState extends State<AnalysisResultPage> {
               MaterialPageRoute(
                 builder: (context) => PersonalizedRecommendationPage(
                   recommendationContent: provider.recommendation ?? '',
+                  analysisHistory: provider.analysisHistory,
                 ),
               ),
             );
@@ -405,7 +407,33 @@ class _AnalysisResultPageState extends State<AnalysisResultPage> {
     context.read<AnalysisResultProvider>().resetState();
   }
 
+  void _showRecommendationError(String message) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Gagal mengambil rekomendasi'),
+        content: SingleChildScrollView(child: Text(message)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _backToHomePage() {
+    final provider = context.read<AnalysisResultProvider>();
+    showSnackBar(
+      context,
+      provider.lastSaveWasSynced == true
+          ? 'Hasil analisis tersimpan'
+          : 'Hasil tersimpan di perangkat',
+      provider.lastSaveWasSynced == true
+          ? 'Data berhasil disinkronkan.'
+          : 'Data akan disinkronkan saat internet tersedia.',
+    );
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (context) => const HomePage()),

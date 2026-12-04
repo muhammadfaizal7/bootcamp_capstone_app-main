@@ -1,0 +1,75 @@
+import 'dart:async';
+
+import 'package:capstone_app/utils/gemini_retry.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_generative_ai/google_generative_ai.dart';
+
+void main() {
+  group('retryGeminiRequest', () {
+    test(
+      'retries temporary 503 errors and returns the successful response',
+      () async {
+        var attempts = 0;
+        final delays = <Duration>[];
+
+        final result = await retryGeminiRequest(() async {
+          attempts++;
+          if (attempts < 3) {
+            throw GenerativeAIException('Server Error [503]: UNAVAILABLE');
+          }
+          return 'recommendation';
+        }, wait: (duration) async => delays.add(duration));
+
+        expect(result, 'recommendation');
+        expect(attempts, 3);
+        expect(delays, [
+          const Duration(seconds: 1),
+          const Duration(seconds: 2),
+        ]);
+      },
+    );
+
+    test('does not retry non-temporary server errors', () async {
+      var attempts = 0;
+
+      await expectLater(
+        retryGeminiRequest(() async {
+          attempts++;
+          throw ServerException('Server Error [400]: INVALID_ARGUMENT');
+        }),
+        throwsA(isA<GenerativeAIException>()),
+      );
+
+      expect(attempts, 1);
+    });
+
+    test('stops after three temporary failures', () async {
+      var attempts = 0;
+
+      await expectLater(
+        retryGeminiRequest(() async {
+          attempts++;
+          throw GenerativeAIException('Server Error [503]: UNAVAILABLE');
+        }, wait: (_) async {}),
+        throwsA(isA<GenerativeAIException>()),
+      );
+
+      expect(attempts, 3);
+    });
+
+    test('times out and invokes the cancellation callback', () async {
+      var cancelled = false;
+
+      await expectLater(
+        retryGeminiRequest(
+          () => Completer<int>().future,
+          timeout: const Duration(milliseconds: 10),
+          onTimeout: () => cancelled = true,
+        ),
+        throwsA(isA<TimeoutException>()),
+      );
+
+      expect(cancelled, isTrue);
+    });
+  });
+}

@@ -3,6 +3,7 @@ import 'package:capstone_app/providers/home_provider.dart';
 import 'package:capstone_app/providers/splash_screen_provider.dart';
 import 'package:capstone_app/services/auth_service.dart';
 import 'package:capstone_app/services/firestore_service.dart';
+import 'package:capstone_app/services/offline_analysis_store.dart';
 import 'package:capstone_app/services/tf_lite_service.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -34,7 +35,11 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider(create: (context) => AuthService()),
-        Provider(create: (context) => FirestoreService()),
+        Provider(create: (context) => OfflineAnalysisStore()),
+        Provider(
+          create: (context) =>
+              FirestoreService(context.read<OfflineAnalysisStore>()),
+        ),
         Provider(create: (context) => TFLiteService()),
         ChangeNotifierProvider(
           create: (context) =>
