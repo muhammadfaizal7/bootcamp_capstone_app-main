@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:capstone_app/models/analysis_history.dart';
 import 'package:capstone_app/utils/gen_ai_prompt.dart';
 import 'package:capstone_app/utils/gemini_retry.dart';
@@ -33,10 +31,14 @@ class _PersonalizedRecommendationPageState
 
   final List<Content> _conversationHistory = [];
   bool _isSending = false;
+  bool _isCancelling = false;
+  bool _requestWasCancelled = false;
   String? _errorMessage;
+  http.Client? _activeHttpClient;
 
   @override
   void dispose() {
+    _activeHttpClient?.close();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -109,20 +111,38 @@ class _PersonalizedRecommendationPageState
   }
 
   Widget _buildTypingIndicator() {
-    return const Align(
+    return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
+            if (!_isCancelling)
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: Icon(Icons.hourglass_top, size: 16),
+              ),
+            const SizedBox(width: 8),
+            Text(
+              _isCancelling
+                  ? 'Membatalkan permintaan...'
+                  : 'AI sedang menyiapkan jawaban...',
             ),
-            SizedBox(width: 8),
-            Text('AI sedang menyiapkan jawaban...'),
+            if (!_isCancelling) ...[
+              const SizedBox(width: 4),
+              TextButton(
+                onPressed: _cancelRequest,
+                child: const Text('Batalkan'),
+              ),
+            ],
           ],
         ),
       ),
@@ -194,11 +214,14 @@ class _PersonalizedRecommendationPageState
       _messages.add(_ChatMessage(text: message, isUser: true));
       _messageController.clear();
       _isSending = true;
+      _isCancelling = false;
+      _requestWasCancelled = false;
       _errorMessage = null;
     });
     _scrollToBottom();
 
     final httpClient = http.Client();
+    _activeHttpClient = httpClient;
     try {
       final apiKey = Env.geminiApiKey.trim();
       if (apiKey.isEmpty || apiKey == 'your_gemini_api_key') {
@@ -225,11 +248,14 @@ class _PersonalizedRecommendationPageState
           ..._conversationHistory,
           Content.text(message),
         ]),
-        onTimeout: httpClient.close,
       );
       final answer = response.text?.trim();
       if (answer == null || answer.isEmpty) {
         throw StateError('Gemini tidak mengembalikan jawaban teks.');
+      }
+      if (_requestWasCancelled) {
+        _setError('Permintaan dibatalkan. Pesan dikembalikan ke kolom chat.');
+        return;
       }
 
       if (!mounted) return;
@@ -237,43 +263,59 @@ class _PersonalizedRecommendationPageState
         ..add(Content.text(message))
         ..add(Content.model([TextPart(answer)]));
       setState(() => _messages.add(_ChatMessage(text: answer, isUser: false)));
-    } on TimeoutException {
-      _setError(
-        'Gemini belum merespons setelah 30 detik. Periksa koneksi internet '
-        'dan coba kirim lagi.',
-      );
     } on InvalidApiKey {
-      _setError(
+      _handleRequestError(
         'API key Gemini ditolak. Pastikan key masih aktif dan memiliki akses '
         'ke Gemini API.',
       );
     } on UnsupportedUserLocation {
-      _setError('Layanan Gemini tidak tersedia di lokasi jaringan ini.');
+      _handleRequestError('Layanan Gemini tidak tersedia di lokasi jaringan ini.');
     } on ServerException catch (error) {
-      _setError(
+      _handleRequestError(
         isTemporaryGeminiServerError(error)
             ? 'Layanan Gemini sedang sibuk atau tidak tersedia sementara. '
                   'Coba kirim kembali beberapa saat lagi.'
             : 'Layanan Gemini gagal memproses pesan: ${error.message}',
       );
     } on GenerativeAIException catch (error) {
-      _setError(
+      _handleRequestError(
         isTemporaryGeminiServerError(error)
             ? 'Layanan Gemini sedang sibuk atau tidak tersedia sementara. '
                   'Coba kirim kembali beberapa saat lagi.'
             : 'Layanan Gemini gagal memproses pesan: ${error.message}',
       );
     } catch (error) {
-      _setError(
+      _handleRequestError(
         'Pesan tidak terkirim. Periksa koneksi internet. Detail: $error',
       );
     } finally {
       httpClient.close();
+      if (identical(_activeHttpClient, httpClient)) {
+        _activeHttpClient = null;
+      }
       if (mounted) {
-        setState(() => _isSending = false);
+        setState(() {
+          _isSending = false;
+          _isCancelling = false;
+        });
         _scrollToBottom();
       }
     }
+  }
+
+  void _cancelRequest() {
+    if (!_isSending || _isCancelling) return;
+    setState(() => _isCancelling = true);
+    _requestWasCancelled = true;
+    _activeHttpClient?.close();
+  }
+
+  void _handleRequestError(String message) {
+    _setError(
+      _requestWasCancelled
+          ? 'Permintaan dibatalkan. Pesan dikembalikan ke kolom chat.'
+          : message,
+    );
   }
 
   void _setError(String message) {

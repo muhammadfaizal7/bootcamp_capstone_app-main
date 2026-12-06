@@ -21,10 +21,11 @@ Aplikasi ini menggunakan Firebase untuk autentikasi dan database.
 2. **Generate konfigurasi FlutterFire:**
    - Login dengan Firebase CLI menggunakan `firebase login`.
    - Dari root proyek, jalankan `flutterfire configure --project=<project-id> --platforms=android`.
-   - Perintah ini menghasilkan `lib/firebase_options.dart` dan `android/app/google-services.json`. File tersebut bersifat lokal dan tidak disimpan di Git.
+   - Pastikan konfigurasi yang dihasilkan menunjuk ke proyek Firebase yang akan digunakan aplikasi.
 3. **Terapkan Firestore Rules:**
    - Dari root proyek, jalankan `firebase deploy --only firestore:rules --project <project-id>`.
-   - Rules membatasi akses riwayat analisis ke pengguna yang UID-nya cocok dengan pemilik path `users/{uid}/analysisHistory`.
+   - Rules membatasi akses riwayat analisis dan profil anak ke pengguna yang UID-nya cocok dengan pemilik path `users/{uid}/analysisHistory` dan `users/{uid}/children`.
+   - Pastikan `<project-id>` benar sebelum deploy. Rules yang ada di repository belum otomatis diterapkan ke proyek Firebase.
 
 ### 3. Instal Dependensi
 Buka terminal di root direktori proyek dan jalankan:
@@ -58,10 +59,11 @@ service serta model data.
 
 - `lib/screens/`: halaman dan widget UI.
 - `lib/providers/`: state serta logika alur fitur.
-- `lib/services/`: integrasi Firebase Authentication, Firestore, dan TFLite.
+- `lib/services/`: integrasi Firebase Authentication, Firestore, penyimpanan lokal terenkripsi, TFLite, dan Gemini.
 - `lib/models/`: model data seperti `AnalysisHistory`.
 - `lib/utils/`: konstanta, prompt AI, format, validasi, serta state UI.
 
-Dokumentasi alur setiap fitur, machine learning, rekomendasi Gemini, batasan,
-dan alur demo tersedia di
+Dokumentasi lengkap alur fitur dan tombol, Provider/state management, model
+machine learning, perhitungan LMS, Gemini, sinkronisasi offline, batasan, serta
+alur demo tersedia di
 [Dokumentasi Fitur Siaga Gizi](docs/DOKUMENTASI_FITUR.md).

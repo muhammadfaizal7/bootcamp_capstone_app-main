@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:google_generative_ai/google_generative_ai.dart';
 
 bool isTemporaryGeminiServerError(GenerativeAIException error) {
@@ -15,17 +13,12 @@ bool isTemporaryGeminiServerError(GenerativeAIException error) {
 Future<T> retryGeminiRequest<T>(
   Future<T> Function() request, {
   Future<void> Function(Duration)? wait,
-  Duration timeout = const Duration(seconds: 30),
-  void Function()? onTimeout,
 }) async {
   const maxAttempts = 3;
 
   for (var attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      return await request().timeout(timeout);
-    } on TimeoutException {
-      onTimeout?.call();
-      rethrow;
+      return await request();
     } on GenerativeAIException catch (error) {
       if (!isTemporaryGeminiServerError(error) || attempt == maxAttempts) {
         rethrow;

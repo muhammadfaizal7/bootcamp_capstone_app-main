@@ -39,6 +39,10 @@ class _InputChildDataPageState extends State<InputChildDataPage> {
   @override
   Widget build(BuildContext context) {
     final resultState = context.watch<InputChildDataProvider>().uiState;
+    final childProfile = context.read<InputChildDataProvider>().childProfile;
+    if (childProfile != null && _nameController.text.isEmpty) {
+      _nameController.text = childProfile.name;
+    }
 
     if (resultState is UiErrorState<AnalysisHistory>) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -76,13 +80,23 @@ class _InputChildDataPageState extends State<InputChildDataPage> {
                         const SizedBox(height: 8),
                         CustomDefaultTextField(
                           controller: _nameController,
-                          hint: 'Masukkan Nama Lengkap',
+                          hint: childProfile == null
+                              ? 'Masukkan Nama Anak'
+                              : 'Nama profil anak',
+                          readOnly: childProfile != null,
                           onChanged: (value) {
                             provider.changeFormCompletionStatus(
                               _checkAllFieldsFilled(provider),
                             );
                           },
                         ),
+                        if (childProfile != null) ...[
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Pengukuran ini akan ditambahkan ke profil anak.',
+                            style: AppTextStyles.captionLowEmText,
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         _buildGenderRadio(provider),
                         const SizedBox(height: 16),

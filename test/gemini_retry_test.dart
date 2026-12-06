@@ -57,19 +57,21 @@ void main() {
       expect(attempts, 3);
     });
 
-    test('times out and invokes the cancellation callback', () async {
-      var cancelled = false;
+    test('does not impose a fixed deadline on an in-flight request', () async {
+      final response = Completer<String>();
+      var completed = false;
+      final request = retryGeminiRequest(
+        () => response.future,
+      ).then((value) {
+        completed = true;
+        return value;
+      });
 
-      await expectLater(
-        retryGeminiRequest(
-          () => Completer<int>().future,
-          timeout: const Duration(milliseconds: 10),
-          onTimeout: () => cancelled = true,
-        ),
-        throwsA(isA<TimeoutException>()),
-      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(completed, isFalse);
 
-      expect(cancelled, isTrue);
+      response.complete('recommendation');
+      expect(await request, 'recommendation');
     });
   });
 }

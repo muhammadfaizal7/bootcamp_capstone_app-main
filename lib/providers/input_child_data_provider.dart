@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:capstone_app/models/analysis_history.dart';
+import 'package:capstone_app/models/child_profile.dart';
 import 'package:capstone_app/services/tf_lite_service.dart';
 import 'package:capstone_app/utils/ui_state.dart';
 import 'package:flutter/material.dart';
@@ -11,8 +12,13 @@ import '../utils/lms_girl_constants.dart';
 
 class InputChildDataProvider extends ChangeNotifier {
   final TFLiteService _tfLiteService;
+  final ChildProfile? childProfile;
 
-  InputChildDataProvider(this._tfLiteService);
+  InputChildDataProvider(this._tfLiteService, {this.childProfile}) {
+    if (childProfile != null) {
+      _selectedGender = childProfile!.gender == 'Perempuan' ? 1 : 0;
+    }
+  }
 
   bool _isAgeInputValid = false;
 
@@ -88,7 +94,8 @@ class InputChildDataProvider extends ChangeNotifier {
       );
 
       final analysisHistory = AnalysisHistory(
-        name: name.trim(),
+        childId: childProfile?.id,
+        name: childProfile?.name ?? name.trim(),
         gender: selectedGender == 0 ? 'Laki - Laki' : 'Perempuan',
         ageInMonth: age,
         height: heightInCm,

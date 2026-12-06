@@ -4,6 +4,7 @@ import 'package:capstone_app/utils/app_colors.dart';
 
 class AnalysisHistory {
   final String? id;
+  final String? childId;
   final String name;
   final String gender;
   final int ageInMonth;
@@ -17,6 +18,7 @@ class AnalysisHistory {
   final NutritionalStatus nutritionalStatus;
   AnalysisHistory({
     this.id,
+    this.childId,
     required this.name,
     required this.gender,
     required this.ageInMonth,
@@ -42,6 +44,7 @@ class AnalysisHistory {
   }) {
     return AnalysisHistory(
       id: docId,
+      childId: json['childId'] as String?,
       name: json['name'] as String,
       gender: json['gender'] as String,
       ageInMonth: json['ageInMonth'] as int,
@@ -61,6 +64,7 @@ class AnalysisHistory {
 
   Map<String, dynamic> toJson() {
     return {
+      if (childId != null) 'childId': childId,
       'name': name,
       'gender': gender,
       'ageInMonth': ageInMonth,

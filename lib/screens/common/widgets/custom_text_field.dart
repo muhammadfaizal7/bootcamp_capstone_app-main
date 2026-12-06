@@ -12,6 +12,7 @@ class CustomDefaultTextField extends StatelessWidget {
   final TextInputType keyboardType;
   final bool isDigitOnly;
   final bool allowDecimal;
+  final bool readOnly;
   final Function(String)? onSubmit;
   final Function(String)? onChanged;
 
@@ -25,6 +26,7 @@ class CustomDefaultTextField extends StatelessWidget {
     this.keyboardType = TextInputType.text,
     this.isDigitOnly = false,
     this.allowDecimal = false,
+    this.readOnly = false,
     this.onSubmit,
     this.onChanged,
   });
@@ -40,6 +42,7 @@ class CustomDefaultTextField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      readOnly: readOnly,
       minLines: line,
       maxLines: line,
       style: AppTextStyles.bodyText,

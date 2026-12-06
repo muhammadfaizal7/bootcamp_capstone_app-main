@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../models/child_profile.dart';
 import '../models/analysis_history.dart';
 import '../utils/connection_utils.dart';
 import 'offline_analysis_store.dart';
@@ -19,6 +20,123 @@ class FirestoreService {
 
   CollectionReference<Map<String, dynamic>> _historyCollection(String userId) {
     return _db.collection('users').doc(userId).collection('analysisHistory');
+  }
+
+  CollectionReference<Map<String, dynamic>> _childCollection(String userId) {
+    return _db.collection('users').doc(userId).collection('children');
+  }
+
+  Future<ChildProfile> createChildProfile({
+    required String userId,
+    required String name,
+    required String gender,
+  }) async {
+    final profile = ChildProfile(
+      id: _offlineStore.newRecordId(),
+      name: name.trim(),
+      gender: gender,
+      createdAt: DateTime.now(),
+      isSynced: false,
+    );
+    final data = profile.toJson();
+    await _offlineStore.saveChildProfile(
+      userId: userId,
+      profileId: profile.id,
+      data: data,
+      syncState: 'pending_upsert',
+    );
+
+    try {
+      if (await checkInternetConnection()) {
+        await _childCollection(userId).doc(profile.id).set(data);
+        await _offlineStore.markChildProfileSynced(userId, profile.id);
+        return ChildProfile.fromJson(data, profile.id);
+      }
+    } catch (error) {
+      debugPrint(
+        'Saving child profile ${profile.id} to Firestore failed: $error',
+      );
+    }
+
+    return profile;
+  }
+
+  Future<List<ChildProfile>> getChildProfiles(String userId) async {
+    var isConnected = false;
+    try {
+      isConnected = await checkInternetConnection();
+    } catch (error) {
+      debugPrint('Connectivity check failed: $error');
+    }
+
+    Object? remoteError;
+    if (isConnected) {
+      try {
+        await syncPendingChildProfiles(userId);
+        final snapshot = await _childCollection(userId).get();
+        final pending = await _offlineStore.getPendingChildProfiles(userId);
+        final pendingIds = pending.map((record) => record.id).toSet();
+        for (final document in snapshot.docs) {
+          if (pendingIds.contains(document.id)) continue;
+          await _offlineStore.saveChildProfile(
+            userId: userId,
+            profileId: document.id,
+            data: document.data(),
+            syncState: 'synced',
+          );
+        }
+      } catch (error) {
+        remoteError = error;
+        debugPrint('Loading child profiles from Firestore failed: $error');
+      }
+    }
+
+    final localProfiles = await _offlineStore.getUserChildProfiles(userId);
+    if (localProfiles.isEmpty && !isConnected) {
+      throw StateError(
+        'Perangkat sedang offline dan belum ada profil anak tersimpan.',
+      );
+    }
+    if (localProfiles.isEmpty && remoteError != null) {
+      if (remoteError is FirebaseException &&
+          remoteError.code == 'permission-denied') {
+        throw StateError(
+          'Firestore menolak akses ke profil anak. Pastikan aturan '
+          'firestore.rules sudah dipublikasikan dan pengguna yang masuk '
+          'memiliki UID yang sesuai.',
+        );
+      }
+      throw StateError(
+        'Profil anak tidak dapat dimuat. Periksa koneksi internet. '
+        'Detail: $remoteError',
+      );
+    }
+
+    final profiles =
+        localProfiles
+            .map(
+              (record) => ChildProfile.fromJson(
+                record.data,
+                record.id,
+                isSynced: record.syncState == 'synced',
+              ),
+            )
+            .toList()
+          ..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          );
+    return profiles;
+  }
+
+  Future<List<AnalysisHistory>> getChildMeasurements(
+    String userId,
+    String childId,
+  ) async {
+    final histories = await getAnalysisHistoryList(userId);
+    final childHistories =
+        histories.where((history) => history.childId == childId).toList()
+          ..sort((a, b) => a.ageInMonth.compareTo(b.ageInMonth));
+    return childHistories;
   }
 
   Future<AnalysisSyncResult> saveAnalysisHistory(
@@ -105,6 +223,7 @@ class FirestoreService {
   Future<void> syncPendingAnalysisHistory(String userId) async {
     if (!await checkInternetConnection()) return;
 
+    await syncPendingChildProfiles(userId);
     final pending = await _offlineStore.getPendingRecords(userId);
     for (final record in pending) {
       final document = _historyCollection(userId).doc(record.id);
@@ -120,6 +239,23 @@ class FirestoreService {
         }
       } catch (error) {
         debugPrint('Sync failed for analysis ${record.id}: $error');
+      }
+    }
+  }
+
+  Future<void> syncPendingChildProfiles(String userId) async {
+    final pending = await _offlineStore.getPendingChildProfiles(userId);
+    for (final record in pending) {
+      try {
+        if (record.syncState != 'pending_upsert') {
+          throw StateError(
+            'Unknown child profile sync state: ${record.syncState}',
+          );
+        }
+        await _childCollection(userId).doc(record.id).set(record.data);
+        await _offlineStore.markChildProfileSynced(userId, record.id);
+      } catch (error) {
+        debugPrint('Sync failed for child profile ${record.id}: $error');
       }
     }
   }

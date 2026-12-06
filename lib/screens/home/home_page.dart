@@ -5,6 +5,7 @@ import 'package:capstone_app/screens/common/empty_state_view.dart';
 import 'package:capstone_app/screens/common/error_state_view.dart';
 import 'package:capstone_app/screens/common/widgets/custom_dialog.dart';
 import 'package:capstone_app/screens/common/widgets/custom_snackbar.dart';
+import 'package:capstone_app/screens/children/child_profiles_page.dart';
 import 'package:capstone_app/screens/home/widgets/bottom_sheet_delete_analysis_history.dart';
 import 'package:capstone_app/screens/home/widgets/item_analysis_history_card.dart';
 import 'package:capstone_app/screens/input_child_data/input_child_data_page.dart';
@@ -151,6 +152,21 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 const SizedBox(width: 12),
+                IconButton(
+                  tooltip: 'Profil anak',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ChildProfilesPage(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.family_restroom,
+                    color: Colors.white,
+                  ),
+                ),
                 GestureDetector(
                   onTap: () {
                     Navigator.push(

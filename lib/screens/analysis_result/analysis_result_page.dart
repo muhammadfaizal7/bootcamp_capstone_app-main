@@ -1,7 +1,6 @@
 import 'package:capstone_app/models/analysis_history.dart';
 import 'package:capstone_app/screens/common/widgets/custom_button.dart';
 import 'package:capstone_app/screens/common/widgets/custom_card.dart';
-import 'package:capstone_app/screens/common/widgets/custom_dialog.dart';
 import 'package:capstone_app/screens/common/widgets/custom_divider.dart';
 import 'package:capstone_app/screens/common/widgets/custom_snackbar.dart';
 import 'package:capstone_app/screens/home/home_page.dart';
@@ -345,11 +344,16 @@ class _AnalysisResultPageState extends State<AnalysisResultPage> {
           label: 'Dapatkan Rekomendasi',
           textStyle: AppTextStyles.bodySmallText,
           onClick: () async {
-            _showProgressDialog(context);
+            var dialogVisible = true;
+            _showProgressDialog(
+              onCancel: () {
+                dialogVisible = false;
+                provider.cancelRecommendation();
+              },
+            );
             final result = await provider.getRecommendation();
             if (mounted) {
-              // close progress dialog
-              Navigator.pop(context);
+              if (dialogVisible) Navigator.pop(context);
 
               if (result) {
                 Navigator.push(
@@ -361,7 +365,7 @@ class _AnalysisResultPageState extends State<AnalysisResultPage> {
                     ),
                   ),
                 );
-              } else {
+              } else if (!provider.recommendationCancelled) {
                 _showRecommendationError(
                   provider.recommendationErrorMessage ??
                       'Terjadi kesalahan yang tidak diketahui. Silakan coba lagi.',
@@ -441,11 +445,31 @@ class _AnalysisResultPageState extends State<AnalysisResultPage> {
     );
   }
 
-  void _showProgressDialog(BuildContext context) {
+  void _showProgressDialog({required VoidCallback onCancel}) {
     showDialog(
       context: context,
-      builder: (BuildContext context) {
-        return const ProgressDialog(message: 'Mengambil rekomendasi...');
+      builder: (dialogContext) {
+        return PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: const Row(
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(width: 16),
+                Expanded(child: Text('Mengambil rekomendasi...')),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  onCancel();
+                  Navigator.pop(dialogContext);
+                },
+                child: const Text('Batalkan'),
+              ),
+            ],
+          ),
+        );
       },
       barrierDismissible: false,
     );

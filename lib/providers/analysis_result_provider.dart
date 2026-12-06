@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:capstone_app/models/analysis_history.dart';
 import 'package:capstone_app/services/auth_service.dart';
 import 'package:capstone_app/services/firestore_service.dart';
@@ -48,10 +46,22 @@ class AnalysisResultProvider extends ChangeNotifier {
 
   bool? get lastSaveWasSynced => _lastSaveWasSynced;
 
+  http.Client? _recommendationHttpClient;
+  bool _recommendationCancelled = false;
+
+  bool get recommendationCancelled => _recommendationCancelled;
+
+  void cancelRecommendation() {
+    _recommendationCancelled = true;
+    _recommendationHttpClient?.close();
+  }
+
   Future<bool> getRecommendation() async {
     _recommendationErrorMessage = null;
+    _recommendationCancelled = false;
     notifyListeners();
     final httpClient = http.Client();
+    _recommendationHttpClient = httpClient;
 
     try {
       final apiKey = Env.geminiApiKey.trim();
@@ -75,49 +85,58 @@ class AnalysisResultProvider extends ChangeNotifier {
       final content = [Content.text(prompt)];
       final response = await retryGeminiRequest(
         () => model.generateContent(content),
-        onTimeout: httpClient.close,
       );
       final recommendation = response.text?.trim();
 
       if (recommendation == null || recommendation.isEmpty) {
         throw StateError('Gemini tidak mengembalikan teks rekomendasi.');
       }
+      if (_recommendationCancelled) return false;
 
       _recommendation = recommendation;
       _isDataUpdated = true;
       return true;
     } on InvalidApiKey catch (error) {
-      _recommendationErrorMessage =
-          'API key Gemini ditolak. Pastikan key masih aktif dan memiliki '
-          'akses ke Gemini API.';
+      if (!_recommendationCancelled) {
+        _recommendationErrorMessage =
+            'API key Gemini ditolak. Pastikan key masih aktif dan memiliki '
+            'akses ke Gemini API.';
+      }
       debugPrint('Gemini recommendation failed: ${error.message}');
     } on UnsupportedUserLocation catch (error) {
-      _recommendationErrorMessage =
-          'Layanan Gemini tidak tersedia di lokasi jaringan ini.';
+      if (!_recommendationCancelled) {
+        _recommendationErrorMessage =
+            'Layanan Gemini tidak tersedia di lokasi jaringan ini.';
+      }
       debugPrint('Gemini recommendation failed: ${error.message}');
     } on ServerException catch (error) {
-      _recommendationErrorMessage = isTemporaryGeminiServerError(error)
-          ? 'Layanan Gemini sedang sibuk atau tidak tersedia sementara. '
-                'Coba kembali beberapa saat lagi.'
-          : 'Layanan Gemini gagal memproses permintaan: ${error.message}';
+      if (!_recommendationCancelled) {
+        _recommendationErrorMessage = isTemporaryGeminiServerError(error)
+            ? 'Layanan Gemini sedang sibuk atau tidak tersedia sementara. '
+                  'Coba kembali beberapa saat lagi.'
+            : 'Layanan Gemini gagal memproses permintaan: ${error.message}';
+      }
       debugPrint('Gemini recommendation failed: ${error.message}');
-    } on TimeoutException {
-      _recommendationErrorMessage =
-          'Gemini belum merespons setelah 30 detik. Periksa koneksi internet '
-          'dan coba lagi.';
     } on GenerativeAIException catch (error) {
-      _recommendationErrorMessage = isTemporaryGeminiServerError(error)
-          ? 'Layanan Gemini sedang sibuk atau tidak tersedia sementara. '
-                'Coba kembali beberapa saat lagi.'
-          : 'Layanan Gemini gagal memproses permintaan: ${error.message}';
+      if (!_recommendationCancelled) {
+        _recommendationErrorMessage = isTemporaryGeminiServerError(error)
+            ? 'Layanan Gemini sedang sibuk atau tidak tersedia sementara. '
+                  'Coba kembali beberapa saat lagi.'
+            : 'Layanan Gemini gagal memproses permintaan: ${error.message}';
+      }
       debugPrint('Gemini recommendation failed: ${error.message}');
     } catch (e) {
-      _recommendationErrorMessage =
-          'Tidak dapat menghubungi Gemini. Periksa koneksi internet dan '
-          'konfigurasi API key. Detail: $e';
+      if (!_recommendationCancelled) {
+        _recommendationErrorMessage =
+            'Tidak dapat menghubungi Gemini. Periksa koneksi internet dan '
+            'konfigurasi API key. Detail: $e';
+      }
       debugPrint('Gemini recommendation failed: $e');
     } finally {
       httpClient.close();
+      if (identical(_recommendationHttpClient, httpClient)) {
+        _recommendationHttpClient = null;
+      }
       notifyListeners();
     }
 
