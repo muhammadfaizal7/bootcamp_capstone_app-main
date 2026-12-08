@@ -43,6 +43,20 @@ void main() {
       expect(attempts, 1);
     });
 
+    test('does not retry rate-limit errors', () async {
+      var attempts = 0;
+
+      await expectLater(
+        retryGeminiRequest(() async {
+          attempts++;
+          throw ServerException('Server Error [429]: RESOURCE_EXHAUSTED');
+        }),
+        throwsA(isA<GenerativeAIException>()),
+      );
+
+      expect(attempts, 1);
+    });
+
     test('stops after three temporary failures', () async {
       var attempts = 0;
 
@@ -60,9 +74,7 @@ void main() {
     test('does not impose a fixed deadline on an in-flight request', () async {
       final response = Completer<String>();
       var completed = false;
-      final request = retryGeminiRequest(
-        () => response.future,
-      ).then((value) {
+      final request = retryGeminiRequest(() => response.future).then((value) {
         completed = true;
         return value;
       });
@@ -72,6 +84,37 @@ void main() {
 
       response.complete('recommendation');
       expect(await request, 'recommendation');
+    });
+  });
+
+  group('generateWithGeminiFallback', () {
+    test('uses the fallback model after a rate-limit error', () async {
+      final attemptedModels = <String>[];
+
+      final result = await generateWithGeminiFallback((modelName) async {
+        attemptedModels.add(modelName);
+        if (modelName == 'primary') {
+          throw ServerException('Server Error [429]: RESOURCE_EXHAUSTED');
+        }
+        return 'recommendation';
+      }, models: ['primary', 'fallback']);
+
+      expect(result, 'recommendation');
+      expect(attemptedModels, ['primary', 'fallback']);
+    });
+
+    test('does not switch models for a non-retryable request error', () async {
+      final attemptedModels = <String>[];
+
+      await expectLater(
+        generateWithGeminiFallback((modelName) async {
+          attemptedModels.add(modelName);
+          throw ServerException('Server Error [400]: INVALID_ARGUMENT');
+        }, models: ['primary', 'fallback']),
+        throwsA(isA<GenerativeAIException>()),
+      );
+
+      expect(attemptedModels, ['primary']);
     });
   });
 }

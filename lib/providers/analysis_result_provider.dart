@@ -72,20 +72,22 @@ class AnalysisResultProvider extends ChangeNotifier {
         );
       }
 
-      final model = GenerativeModel(
-        model: 'gemini-3.8-flash',
-        apiKey: apiKey,
-        httpClient: httpClient,
-        systemInstruction: Content.system(GenAiPrompt.getSystemInstruction()),
-      );
-
       final prompt = _analysisHistory.is3t
           ? GenAiPrompt.get3TRecommendationPrompt(_analysisHistory)
           : GenAiPrompt.getRecommendationPrompt(_analysisHistory);
       final content = [Content.text(prompt)];
-      final response = await retryGeminiRequest(
-        () => model.generateContent(content),
-      );
+      final response = await generateWithGeminiFallback((modelName) {
+        if (_recommendationCancelled) {
+          throw StateError('Permintaan rekomendasi dibatalkan.');
+        }
+        final model = GenerativeModel(
+          model: modelName,
+          apiKey: apiKey,
+          httpClient: httpClient,
+          systemInstruction: Content.system(GenAiPrompt.getSystemInstruction()),
+        );
+        return model.generateContent(content);
+      });
       final recommendation = response.text?.trim();
 
       if (recommendation == null || recommendation.isEmpty) {

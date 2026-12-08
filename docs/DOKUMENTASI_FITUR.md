@@ -478,10 +478,13 @@ riwayat/profil dikoordinasikan oleh provider terkait.
 ### 7.1 Rekomendasi awal
 
 Provider mengirim prompt melalui package `google_generative_ai` ke model
-`gemini-3.8-flash`. Prompt memasukkan jenis kelamin, umur, tinggi, kategori
-hasil, dan jawaban 3T. Informasi 3T mengarahkan model agar memberi contoh yang
-lebih relevan; aplikasi tidak mengirim lokasi geografis spesifik atau sumber
-layanan lokal yang telah diverifikasi. Nama anak tidak ditambahkan ke prompt.
+`gemini-3.8-flash`, dengan `gemini-3.5-flash-lite` sebagai model cadangan saat
+terjadi pembatasan kuota atau gangguan layanan/model. Model cadangan lebih ringan
+untuk membantu mengurangi waktu tunggu. Prompt memasukkan jenis kelamin, umur,
+tinggi, kategori hasil, dan jawaban 3T. Informasi 3T mengarahkan model agar
+memberi contoh yang lebih relevan; aplikasi tidak mengirim lokasi geografis
+spesifik atau sumber layanan lokal yang telah diverifikasi. Nama anak tidak
+ditambahkan ke prompt.
 
 System instruction meminta jawaban dalam HTML sederhana agar dapat dirender di
 halaman rekomendasi. Respons generatif dapat keliru, tidak konsisten, atau
@@ -499,11 +502,16 @@ sendiri.
 
 ### 7.3 Retry, pembatalan, dan konfigurasi
 
-Gangguan sementara pada status layanan seperti HTTP 429, 500, 502, 503, dan
-504 dicoba ulang sampai tiga percobaan total (maksimal dua retry), dengan jeda
-bertambah. Tidak ada timeout tetap. Tombol **Batalkan** menutup koneksi request
-yang sedang berlangsung dan memberi pengguna jalan keluar dari loading lama.
-Detail mekanisme retry ada di [gemini_retry.dart](../lib/utils/gemini_retry.dart).
+Gangguan HTTP 500, 502, 503, dan 504 dicoba ulang sampai tiga percobaan total
+(maksimal dua retry), dengan jeda bertambah. HTTP 429 langsung mencoba model
+cadangan agar retry tidak memperlama permintaan yang terkena kuota. HTTP 404
+juga mencoba model cadangan. Tidak ada timeout tetap. Tombol **Batalkan**
+menutup koneksi request yang sedang berlangsung dan memberi pengguna jalan
+keluar dari loading lama. Detail mekanisme retry dan fallback ada di
+[gemini_retry.dart](../lib/utils/gemini_retry.dart).
+Fallback tidak menambah kuota project/API key; jika kuota bersama habis, kedua
+model tetap dapat ditolak sampai kuota tersedia kembali atau konfigurasi kuota
+diubah.
 
 API key dibaca melalui Envied dari `.env` saat build. Mengabaikan file `.env`
 dari Git mencegah key sumber tertulis di repository, tetapi key yang

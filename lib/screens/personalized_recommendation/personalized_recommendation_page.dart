@@ -231,24 +231,26 @@ class _PersonalizedRecommendationPageState
         );
       }
 
-      final model = GenerativeModel(
-        model: 'gemini-3.8-flash',
-        apiKey: apiKey,
-        httpClient: httpClient,
-        systemInstruction: Content.system(
-          GenAiPrompt.getChatSystemInstruction(
-            widget.analysisHistory,
-            widget.recommendationContent,
+      final response = await generateWithGeminiFallback((modelName) {
+        if (_requestWasCancelled) {
+          throw StateError('Permintaan chat dibatalkan.');
+        }
+        final model = GenerativeModel(
+          model: modelName,
+          apiKey: apiKey,
+          httpClient: httpClient,
+          systemInstruction: Content.system(
+            GenAiPrompt.getChatSystemInstruction(
+              widget.analysisHistory,
+              widget.recommendationContent,
+            ),
           ),
-        ),
-      );
-
-      final response = await retryGeminiRequest(
-        () => model.generateContent([
+        );
+        return model.generateContent([
           ..._conversationHistory,
           Content.text(message),
-        ]),
-      );
+        ]);
+      });
       final answer = response.text?.trim();
       if (answer == null || answer.isEmpty) {
         throw StateError('Gemini tidak mengembalikan jawaban teks.');
